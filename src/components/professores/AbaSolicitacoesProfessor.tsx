@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ListaSolicitacoes } from "@/components/solicitacoes/ListaSolicitacoes";
 import { useAvisos } from "@/components/ui/ProvedorAvisos";
@@ -24,6 +25,7 @@ const mensagensSucesso = {
 /** RF 8.9: pedidos do professor, os que aguardam a coordenação primeiro. */
 export function AbaSolicitacoesProfessor({ solicitacoes, aoAtualizar, aoVerFormulario }: AbaSolicitacoesProfessorProps) {
   const { mostrarAviso } = useAvisos();
+  const router = useRouter();
   const [aberta, setAberta] = useState<Solicitacao | null>(null);
   const ordenadas = [...solicitacoes].sort((a, b) => Number(aguardandoAdministrador(b)) - Number(aguardandoAdministrador(a)));
 
@@ -38,6 +40,8 @@ export function AbaSolicitacoesProfessor({ solicitacoes, aoAtualizar, aoVerFormu
       throw erro;
     }
     aoAtualizar(atualizada);
+    // O contador do menu (RF 4.4) vem do layout do servidor, que não renderiza de novo sozinho
+    router.refresh();
     setAberta(null);
     mostrarAviso({ tipo: "sucesso", ...mensagensSucesso[decisao] });
   }

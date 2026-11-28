@@ -360,11 +360,12 @@ export async function responderSolicitacao(
   decisao: "aprovada" | "rejeitada",
   resposta: string,
 ): Promise<Solicitacao> {
-  await chamarApi(`/admin/solicitacoes/formulario/${numeroDoPedido(solicitacao)}`, {
+  // O back devolve a mensagem que gravou para o professor (a padrão, se veio sem texto): a tela mostra a mesma depois de recarregar
+  const { resposta: mensagem } = await chamarApi<{ resposta?: string }>(`/admin/solicitacoes/formulario/${numeroDoPedido(solicitacao)}`, {
     method: "PUT",
     body: { decisao: decisao === "aprovada" ? "APROVADA" : "REJEITADA", resposta },
   });
-  return { ...solicitacao, status: decisao, respondidaEm: new Date().toISOString(), resposta: resposta.trim() || undefined };
+  return { ...solicitacao, status: decisao, respondidaEm: new Date().toISOString(), resposta: mensagem ?? (resposta.trim() || undefined) };
 }
 
 /** RF 9.5, RF 3.4: o pedido de horário não tem aceite; o admin o marca como lido. */
