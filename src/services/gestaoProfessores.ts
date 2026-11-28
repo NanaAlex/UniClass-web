@@ -14,8 +14,8 @@ import type {
   StatusSolicitacao,
   Turno,
 } from "@/types";
-import { obterDadosAcademicos, obterFormularioAtual } from "./administrador";
-import { chamarApi, ErroApi, URL_API } from "./api";
+import { obterDadosAcademicos, obterFormularioAtual, urlFotoProfessor } from "./administrador";
+import { chamarApi, ErroApi } from "./api";
 import { ErroNaoEncontrado } from "./simulacao";
 
 /*
@@ -95,9 +95,7 @@ function deProfessor(professor: ProfessorApi): ProfessorComSituacao {
     nome: professor.nome,
     email: professor.email,
     telefone: professor.telefone ?? undefined,
-    fotoUrl: professor.fotoVersao
-      ? `${URL_API}/admin/professores/${professor.id}/foto?v=${professor.fotoVersao}`
-      : undefined,
+    fotoUrl: urlFotoProfessor(professor.id, professor.fotoVersao),
     statusConta: professor.ativo ? "ativa" : "desativada",
     areas: [],
     criadoEm: professor.dataVinculo ? deBrasilia(professor.dataVinculo) : "",
