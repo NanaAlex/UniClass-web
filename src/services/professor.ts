@@ -68,6 +68,9 @@ type SolicitacaoHorarioApi = {
   motivo: string;
   status: string;
   dataEnvio: string;
+  /** RF 9.5: quando o admin leu (null = ainda não lido) e a resposta opcional dele. */
+  dataLeitura: string | null;
+  resposta: string | null;
 };
 
 type FormularioAtualApi = {
@@ -208,6 +211,8 @@ export async function listarMinhasSolicitacoesHorario(professorId: string): Prom
     professor: { id: professorId, nome: "" },
     descricao: solicitacao.motivo,
     criadaEm: solicitacao.dataEnvio,
+    lidaEm: solicitacao.dataLeitura ?? undefined,
+    resposta: solicitacao.resposta ?? undefined,
     aula: solicitacao.aula
       ? {
           dia: DIAS[solicitacao.aula.dia],

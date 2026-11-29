@@ -8,7 +8,7 @@ import type {
   Turno,
 } from "@/types";
 import type { DadosLancamento } from "./formularios";
-import { chamarApi } from "./api";
+import { chamarApi, URL_API } from "./api";
 
 /*
    Área do administrador ligada ao back (rotas /admin)
@@ -357,9 +357,19 @@ export async function encerrarFormulario(id: string): Promise<Formulario> {
 }
 
 /*
+   Foto do professor (task 20), vista pelo admin. A versão (MD5) entra na URL:
+   o back manda a imagem com cache longo, então a URL muda quando a foto muda.
+*/
+export function urlFotoProfessor(id: number | string, fotoVersao: string | null | undefined) {
+  return fotoVersao ? `${URL_API}/admin/professores/${id}/foto?v=${fotoVersao}` : undefined;
+}
+
+type ProfessorVinculadoComFotoApi = ProfessorVinculadoApi & { fotoVersao: string | null };
+
+/*
    RF 2.10, RF 2.11 (CU-027, CU-028): quem respondeu e quem não
-   respondeu. A rota do formulário traz nome e data de envio; o e-mail
-   e a situação da conta vêm da lista de professores vinculados.
+   respondeu. A rota do formulário traz nome e data de envio; o e-mail,
+   a foto e a situação da conta vêm da lista de professores vinculados.
 */
 export async function listarProfessoresDoFormulario(
   idFormulario: string,
@@ -368,7 +378,7 @@ export async function listarProfessoresDoFormulario(
     chamarApi<{ professores: ProfessorFormularioApi[] }>(
       `/admin/formularios/${idFormulario}/professores`,
     ),
-    chamarApi<{ professores: ProfessorVinculadoApi[] }>("/admin/professores"),
+    chamarApi<{ professores: ProfessorVinculadoComFotoApi[] }>("/admin/professores"),
   ]);
   const porId = new Map(
     vinculados.professores.map((professor) => [professor.id, professor]),
@@ -380,6 +390,7 @@ export async function listarProfessoresDoFormulario(
       id: String(professor.id),
       nome: professor.nome,
       email: vinculado?.email ?? "",
+      fotoUrl: urlFotoProfessor(professor.id, vinculado?.fotoVersao),
       // Quem respondeu e depois foi desvinculado não está na lista de vinculados
       statusConta: vinculado && !vinculado.ativo ? "desativada" : "ativa",
       areas: [],
