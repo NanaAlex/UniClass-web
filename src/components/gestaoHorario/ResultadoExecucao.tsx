@@ -6,6 +6,7 @@ import { Botao } from "@/components/ui/Botao";
 import { Etiqueta } from "@/components/ui/Etiqueta";
 import { formatarDataHora } from "@/lib/formatacao";
 import {
+  exigeCiencia,
   formatarRacional,
   formatarSegundos,
   motivoParaNaoPublicar,
@@ -61,7 +62,7 @@ export function ResultadoExecucao({ execucao, publicando, aoPublicar }: Resultad
               disabled={motivo !== null}
               aria-describedby={motivo ? ID_MOTIVO : undefined}
             >
-              {execucao.publicadaEm ? "Publicada" : "Publicar grade"}
+              {execucao.publicadaEm ? "Publicada" : exigeCiencia(execucao) ? "Publicar com ciência…" : "Publicar grade"}
             </Botao>
             {motivo && (
               <p id={ID_MOTIVO} className={estilos.motivo}>

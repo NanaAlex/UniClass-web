@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { PedidoConfirmacao } from "@/components/ui/ModalConfirmacao";
 import { useAvisos } from "@/components/ui/ProvedorAvisos";
+import { exigeCiencia, TEXTO_CIENCIA_NAO_OTIMA } from "@/lib/geracao";
 import { ConfirmacaoGeracaoNecessaria } from "@/services/horarios";
 import type { Execucao, ProfessorResumo } from "@/types";
 import type { useGestaoHorario } from "./useGestaoHorario";
@@ -20,6 +21,8 @@ export function useAcoesHorario(acoes: Acoes, { pendentes, travas }: { pendentes
   const [confirmacao, setConfirmacao] = useState<PedidoConfirmacao | null>(null);
   /** RN-37, CA-83: lista nominal dos pendentes antes da geração antecipada. */
   const [antecipada, setAntecipada] = useState<ProfessorResumo[] | null>(null);
+  /** RN-81, CA-248: execução VALIDA_NAO_OTIMA aguardando a ciência expressa do administrador. */
+  const [naoOtima, setNaoOtima] = useState<Execucao | null>(null);
 
   async function executar(acao: AcaoGeracao, tarefa: () => Promise<void>, falha: string) {
     setEmAndamento(acao);
@@ -61,7 +64,24 @@ export function useAcoesHorario(acoes: Acoes, { pendentes, travas }: { pendentes
     gerar(false).catch(() => {});
   }
 
+  // RN-81: VALIDA_NAO_OTIMA vai para o modal próprio de ciência; OTIMA_COMPROVADA, para a confirmação comum
+  const confirmarNaoOtima = (execucao: Execucao) =>
+    executar(
+      "publicar",
+      async () => {
+        await acoes.publicar(execucao.id, { aceito: true, texto: TEXTO_CIENCIA_NAO_OTIMA, snapshotHash: execucao.snapshotHash ?? "" });
+        setNaoOtima(null);
+        mostrarAviso({
+          tipo: "sucesso",
+          titulo: "Grade publicada sem ótimo comprovado",
+          descricao: "O status continua “Válida, sem prova de ótimo”. Os professores já podem consultar o horário.",
+        });
+      },
+      "Não foi possível publicar",
+    );
+
   function pedirPublicacao(execucao: Execucao) {
+    if (exigeCiencia(execucao)) return setNaoOtima(execucao);
     setConfirmacao({
       titulo: "Publicar esta grade?",
       descricao:
@@ -103,6 +123,9 @@ export function useAcoesHorario(acoes: Acoes, { pendentes, travas }: { pendentes
     fecharConfirmacao: () => setConfirmacao(null),
     antecipada,
     fecharAntecipada: () => setAntecipada(null),
+    naoOtima,
+    fecharNaoOtima: () => setNaoOtima(null),
+    confirmarNaoOtima,
     confirmarAntecipada: () => gerar(true),
     pedirGeracao,
     pedirPublicacao,

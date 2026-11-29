@@ -7,7 +7,7 @@ import type { Formulario } from "@/types";
 import estilos from "./GestaoHorario.module.css";
 
 type ResumoFormularioGeracaoProps = {
-  formulario: Formulario;
+  formulario: Formulario | null;
   situacao: SituacaoGestao;
   respondidos: number;
   total: number;
@@ -18,7 +18,7 @@ const hrefFormulario = "/admin/formulario";
 
 /** A edição vigente do formulário, de onde saem os dados da geração (RN-36, RN-38). */
 export function ResumoFormularioGeracao({ formulario, situacao, respondidos, total, aoEncerrar }: ResumoFormularioGeracaoProps) {
-  if (situacao === "sem_formulario") {
+  if (situacao === "sem_formulario" || !formulario) {
     return (
       <div className={estilos.blocoFormulario}>
         <p className={estilos.textoSecundario}>Nenhum formulário lançado. A grade é gerada com as respostas dos professores.</p>

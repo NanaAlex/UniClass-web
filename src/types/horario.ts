@@ -99,7 +99,10 @@ export type PainelGeracao = {
   provas: ProvaNivel[] | null;
   justificativa: Justificativa | null;
   diagnosticos: Diagnostico[];
+  /** Publicável pelo caminho normal (OTIMA_COMPROVADA com grade validada). */
   publicavel: boolean;
+  /** VALIDA_NAO_OTIMA validada: publicável só com a ciência expressa do administrador (RN-81, aditivo v2.8). */
+  publicavelComCiencia: boolean;
 };
 
 export type TipoTrava = "ocupacao" | "vaga_turma" | "vaga_professor" | "fixacao_disciplina_professor";
@@ -142,9 +145,16 @@ export type Execucao = {
   /** Gerada pela simulação do front, sem o motor Prolog. */
   simulada: boolean;
   aulasPorBloco: number;
+  /** Hash do snapshot da proposta; a ciência de publicação fica ligada a ele (CA-253, CA-254). */
+  snapshotHash: string | null;
   painel: PainelGeracao;
   /** Só existe quando a grade completa foi validada (RN-28). */
   grade: { porTurma: GradeTurma[]; porProfessor: GradeProfessor[] } | null;
+  /**
+   * Grade completa validada pelo backend (grade_validada). Vem também na lista de execuções, que não
+   * traz a grade: o detalhe é carregado à parte (GET /admin/geracoes/:runId).
+   */
+  gradeValidada?: boolean;
   travasAplicadas: Trava[];
 };
 

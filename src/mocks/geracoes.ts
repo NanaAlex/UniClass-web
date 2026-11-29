@@ -19,6 +19,7 @@ export const execucoes: Execucao[] = [
     gradeBaseId: null,
     simulada: false,
     aulasPorBloco: 2,
+    snapshotHash: null,
     painel: {
       totalTurmas: null,
       turmasComGradeValidada: null,
@@ -55,6 +56,7 @@ export const execucoes: Execucao[] = [
         },
       ],
       publicavel: false,
+      publicavelComCiencia: false,
     },
     grade: null,
     travasAplicadas: [],

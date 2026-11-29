@@ -9,8 +9,8 @@ import { LinkBotao } from "@/components/ui/LinkBotao";
 import { rotulosStatus, temGradeValidada } from "@/lib/geracao";
 import { criarNomes, execucaoVigente, hrefGradeProfessor, ordenarExecucoes, type Nomes } from "@/lib/gestaoHorario";
 import { nomeExibido } from "@/lib/professores";
-import { listarDisciplinas, listarEstruturasTurno, listarTurmas } from "@/services/academico";
-import { listarExecucoes } from "@/services/horarios";
+import { obterDadosAcademicos } from "@/services/administrador";
+import { listarExecucoes, obterExecucao } from "@/services/horarios";
 import type { EstruturaTurno, Execucao, ProfessorComSituacao } from "@/types";
 import estilos from "./PainelPerfilProfessor.module.css";
 
@@ -28,9 +28,11 @@ export function AbaHorarioProfessor({ professor }: { professor: ProfessorComSitu
     setFalhou(false);
     setDados(null);
     try {
-      const [execucoes, estruturas, disciplinas, turmas] = await Promise.all([listarExecucoes(), listarEstruturasTurno(), listarDisciplinas(), listarTurmas()]);
-      const execucao = execucaoVigente(execucoes) ?? ordenarExecucoes(execucoes).find(temGradeValidada) ?? null;
-      setDados({ execucao, estruturas, nomes: criarNomes(disciplinas, [], turmas) });
+      // Execuções e dados acadêmicos reais (GET /admin/geracoes, GET /admin/dados); a grade vem do detalhe
+      const [execucoes, academicos] = await Promise.all([listarExecucoes(), obterDadosAcademicos()]);
+      const escolhida = execucaoVigente(execucoes) ?? ordenarExecucoes(execucoes).find(temGradeValidada) ?? null;
+      const execucao = escolhida ? await obterExecucao(escolhida.id) : null;
+      setDados({ execucao, estruturas: academicos.estruturas, nomes: criarNomes(academicos.disciplinas, [], academicos.turmas) });
     } catch {
       setFalhou(true);
     }

@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { criarNomes, type Nomes } from "@/lib/gestaoHorario";
-import { listarProfessores } from "@/services/professores";
-import { aplicarEdicoes, listarTravas, obterDadosEdicao, obterExecucao, type DadosEdicao } from "@/services/horarios";
-import { listarSolicitacoes, marcarComoLida } from "@/services/solicitacoes";
-import { ErroNaoEncontrado } from "@/services/simulacao";
+import { ErroApi } from "@/services/api";
+import {
+  aplicarEdicoes,
+  listarProfessoresDaGrade,
+  listarTravas,
+  obterDadosEdicao,
+  obterExecucao,
+  type DadosEdicao,
+} from "@/services/horarios";
 import type { AcaoEdicao, Execucao, ProfessorResumo, Solicitacao, Trava } from "@/types";
 
 export type DadosExecucao = {
@@ -14,10 +19,11 @@ export type DadosExecucao = {
   edicao: DadosEdicao;
   professores: ProfessorResumo[];
   nomes: Nomes;
+  /** Pedidos de alteração de horário: sem rota agregada no backend, não são exibidos (nada simulado). */
   solicitacoes: Solicitacao[];
 };
 
-/** Uma execução com a grade validada, as travas do período e o que a edição precisa. */
+/** Uma execução real (GET /admin/geracoes/:runId), as travas do período dela e o que a edição precisa. */
 export function useExecucao(execucaoId: string) {
   const [dados, setDados] = useState<DadosExecucao | null>(null);
   const [estado, setEstado] = useState<"carregando" | "pronto" | "nao_encontrada" | "falhou">("carregando");
@@ -25,18 +31,16 @@ export function useExecucao(execucaoId: string) {
   const carregar = useCallback(async () => {
     setEstado("carregando");
     try {
-      const [execucao, travas, edicao, professores, solicitacoes] = await Promise.all([
-        obterExecucao(execucaoId),
-        listarTravas(),
-        obterDadosEdicao(),
-        listarProfessores(),
-        listarSolicitacoes({ tipo: "horario" }),
+      const execucao = await obterExecucao(execucaoId);
+      const [travas, edicao, professores] = await Promise.all([
+        listarTravas(execucao.periodoLetivo),
+        obterDadosEdicao(execucao),
+        listarProfessoresDaGrade(),
       ]);
-      const resumos = professores.map(({ id, nome, fotoUrl }) => ({ id, nome, fotoUrl }));
-      setDados({ execucao, travas, edicao, professores: resumos, nomes: criarNomes(edicao.disciplinas, resumos, edicao.turmas), solicitacoes });
+      setDados({ execucao, travas, edicao, professores, nomes: criarNomes(edicao.disciplinas, professores, edicao.turmas), solicitacoes: [] });
       setEstado("pronto");
     } catch (erro) {
-      setEstado(erro instanceof ErroNaoEncontrado ? "nao_encontrada" : "falhou");
+      setEstado(erro instanceof ErroApi && erro.status === 404 ? "nao_encontrada" : "falhou");
     }
   }, [execucaoId]);
 
@@ -44,18 +48,25 @@ export function useExecucao(execucaoId: string) {
     carregar();
   }, [carregar]);
 
-  /** Tudo ou nada (a API repete as conferências); devolve as travas criadas. */
+  /**
+   * Envia as ações à API (que repete as conferências) e relê as travas do período: devolve só as que
+   * o servidor de fato criou.
+   */
   async function registrar(acoes: AcaoEdicao[]) {
-    const criadas = await aplicarEdicoes(execucaoId, acoes);
-    const travas = await listarTravas();
+    if (!dados) return [];
+    const antes = new Set(dados.travas.map((t) => t.id));
+    let falha: unknown = null;
+    try {
+      await aplicarEdicoes(execucaoId, acoes, dados.edicao.semestres);
+    } catch (erro) {
+      falha = erro;
+    }
+    // Mesmo com recusa no meio, a tela passa a mostrar o que o servidor gravou
+    const travas = await listarTravas(dados.execucao.periodoLetivo);
     setDados((atual) => atual && { ...atual, travas });
-    return criadas;
+    if (falha) throw falha;
+    return travas.filter((t) => !antes.has(t.id));
   }
 
-  async function marcarLida(solicitacao: Solicitacao) {
-    const atualizada = await marcarComoLida(solicitacao.id);
-    setDados((atual) => atual && { ...atual, solicitacoes: atual.solicitacoes.map((s) => (s.id === atualizada.id ? atualizada : s)) });
-  }
-
-  return { dados, estado, recarregar: carregar, registrar, marcarLida };
+  return { dados, estado, recarregar: carregar, registrar };
 }

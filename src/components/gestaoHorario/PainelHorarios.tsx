@@ -7,7 +7,7 @@ import { ModalConfirmacao } from "@/components/ui/ModalConfirmacao";
 import { useAvisos } from "@/components/ui/ProvedorAvisos";
 import { situacaoDaGestao } from "@/lib/gestaoFormulario";
 import { rotulosStatus, temGradeValidada } from "@/lib/geracao";
-import { etapaAtual, execucaoSelecionada, execucaoVigente, hrefExecucao, ordenarExecucoes } from "@/lib/gestaoHorario";
+import { etapaAtual, execucaoSelecionada, execucaoVigente, hrefExecucao } from "@/lib/gestaoHorario";
 import type { Execucao } from "@/types";
 import { AcoesGeracao } from "./AcoesGeracao";
 import { CartaoGeracaoHorario } from "./CartaoGeracaoHorario";
@@ -16,8 +16,9 @@ import { HistoricoExecucoes } from "./HistoricoExecucoes";
 import { ListaHorarios } from "./ListaHorarios";
 import { ListaTravas } from "./ListaTravas";
 import { ModalGeracaoAntecipada } from "./ModalGeracaoAntecipada";
-import { PedidosNaoLidos } from "./PedidosNaoLidos";
+import { ModalPublicacaoNaoOtima } from "./ModalPublicacaoNaoOtima";
 import { ResultadoExecucao } from "./ResultadoExecucao";
+import { detalheCarregado } from "@/services/horarios";
 import { ResumoFormularioGeracao } from "./ResumoFormularioGeracao";
 import { useAcoesHorario } from "./useAcoesHorario";
 import { useGestaoHorario } from "./useGestaoHorario";
@@ -38,7 +39,7 @@ export function PainelHorarios({ execucaoId }: { execucaoId?: string }) {
     router.replace(hrefExecucao(e.id), { scroll: false });
   }
 
-  const { dados, falhou, recarregar, ...servicos } = useGestaoHorario(aoConcluirExecucao);
+  const { dados, falhou, recarregar, ...servicos } = useGestaoHorario(aoConcluirExecucao, execucaoId);
   const acoes = useAcoesHorario(
     {
       ...servicos,
@@ -49,19 +50,20 @@ export function PainelHorarios({ execucaoId }: { execucaoId?: string }) {
         return nova;
       },
     },
-    { pendentes: dados?.contexto.pendentes ?? [], travas: dados?.travas.length ?? 0 },
+    { pendentes: dados?.contexto?.pendentes ?? [], travas: dados?.travas.length ?? 0 },
   );
 
   if (falhou) return <ErroCarregamento titulo="Não foi possível carregar os horários" aoTentarNovamente={recarregar} />;
   if (!dados) return <EsqueletoHorarios />;
 
-  const { formulario, contexto, execucoes, travas, turmas, nomes, solicitacoes } = dados;
+  const { formulario, periodo, execucoes, travas, turmas, nomes } = dados;
+  // Sem período (formulário antigo) não há contexto: nada a gerar (F-02)
+  const contexto = dados.contexto ?? { periodoLetivo: "", formularioDoPeriodo: null, ativos: 0, enviados: 0, pendentes: [] };
   const situacaoFormulario = situacaoDaGestao(formulario);
-  const semFormulario = situacaoFormulario === "sem_formulario" || situacaoFormulario === "agendado";
+  const semFormulario = situacaoFormulario === "sem_formulario" || situacaoFormulario === "agendado" || !periodo || !contexto.formularioDoPeriodo;
   const selecionada = execucaoSelecionada(execucoes, execucaoId);
   const vigente = execucaoVigente(execucoes);
   const emProcessamento = execucoes.some((e) => e.status === "EM_PROCESSAMENTO");
-  const ultimaValidada = ordenarExecucoes(execucoes).find(temGradeValidada) ?? null;
   const professores = nomesDosProfessores(selecionada, nomes.professor);
 
   return (
@@ -76,6 +78,7 @@ export function PainelHorarios({ execucaoId }: { execucaoId?: string }) {
         />
         <AcoesGeracao
           contexto={contexto}
+          periodo={periodo}
           semFormulario={semFormulario}
           travas={travas.length}
           temExecucao={execucoes.length > 0}
@@ -85,18 +88,18 @@ export function PainelHorarios({ execucaoId }: { execucaoId?: string }) {
         />
       </CartaoGeracaoHorario>
 
-      <PedidosNaoLidos solicitacoes={solicitacoes} turmas={turmas} execucaoId={ultimaValidada?.id ?? null} />
-
       {!selecionada ? (
         <EstadoVazio
           contorno
           titulo="Nenhuma geração neste período"
           descricao="Gere o horário para ver o resultado do motor: status, custo, prova de ótimo e a grade de cada turma."
         />
+      ) : !detalheCarregado(selecionada) ? (
+        <EsqueletoHorarios />
       ) : (
         <>
           <ResultadoExecucao execucao={selecionada} publicando={acoes.emAndamento === "publicar"} aoPublicar={acoes.pedirPublicacao} />
-          {temGradeValidada(selecionada) ? (
+          {temGradeValidada(selecionada) && selecionada.grade ? (
             <ListaHorarios execucao={selecionada} turmas={turmas} professores={professores} travas={travas} />
           ) : (
             selecionada.status !== "EM_PROCESSAMENTO" && (
@@ -121,6 +124,7 @@ export function PainelHorarios({ execucaoId }: { execucaoId?: string }) {
       {execucoes.length > 0 && <HistoricoExecucoes execucoes={execucoes} selecionadaId={selecionada?.id ?? null} vigenteId={vigente?.id ?? null} />}
 
       <ModalGeracaoAntecipada pendentes={acoes.antecipada} aoFechar={acoes.fecharAntecipada} aoConfirmar={acoes.confirmarAntecipada} />
+      <ModalPublicacaoNaoOtima execucao={acoes.naoOtima} aoFechar={acoes.fecharNaoOtima} aoConfirmar={acoes.confirmarNaoOtima} />
       <ModalConfirmacao pedido={acoes.confirmacao} aoFechar={acoes.fecharConfirmacao} />
     </div>
   );

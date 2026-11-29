@@ -255,6 +255,30 @@
   font-size: var(--texto-tamanho-sm);
 }
 
+/* Publicação excepcional de VALIDA_NAO_OTIMA (RN-81): ciência expressa e separada */
+.cienciaNaoOtima {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  font-size: var(--texto-tamanho-sm);
+}
+
+.caixaCiencia {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-2);
+  margin-top: var(--espaco-2);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-aviso);
+  border-radius: var(--raio-medio);
+  cursor: pointer;
+}
+
+.caixaCiencia input {
+  margin-top: 0.2em;
+  flex-shrink: 0;
+}
+
 .historicoExecucoes {
   border: 1px solid var(--cor-borda);
   border-radius: var(--raio-medio);

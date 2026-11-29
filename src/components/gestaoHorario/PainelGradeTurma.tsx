@@ -23,7 +23,6 @@ import { CabecalhoGrade } from "./CabecalhoGradeTurma";
 import { EstadoGrade, GradeSemValidacao } from "./EstadosGrade";
 import { ListaTravas } from "./ListaTravas";
 import { ModalFixarDisciplina } from "./ModalFixarDisciplina";
-import { SecaoSolicitacoesGrade } from "./SecaoSolicitacoesGrade";
 import { useEdicaoExecucao } from "./useEdicaoExecucao";
 import { useExecucao } from "./useExecucao";
 import estilos from "./GradeTurma.module.css";
@@ -34,7 +33,7 @@ const AVISO_IRREVERSIVEL =
 /** Grade de uma turma numa execução validada: trocas na mesma turma, travas e fixações (RN-40 a RN-58, RN-64). */
 export function PainelGradeTurma({ execucaoId, turmaId }: { execucaoId: string; turmaId: string }) {
   const { mostrarAviso } = useAvisos();
-  const { dados, estado, recarregar, registrar, marcarLida } = useExecucao(execucaoId);
+  const { dados, estado, recarregar, registrar } = useExecucao(execucaoId);
   const edicao = useEdicaoExecucao(dados?.execucao ?? null, dados?.travas ?? [], dados?.edicao ?? null, (motivo) =>
     mostrarAviso({ tipo: "aviso", titulo: "Ação recusada", descricao: motivo }),
   );
@@ -177,7 +176,6 @@ export function PainelGradeTurma({ execucaoId, turmaId }: { execucaoId: string; 
         mensagemVazia="Nenhuma posição desta turma foi travada e nenhuma disciplina do semestre foi fixada."
       />
 
-      <SecaoSolicitacoesGrade solicitacoes={solicitacoes} aoMarcarLida={marcarLida} />
 
       <ModalFixarDisciplina
         aberto={fixando}

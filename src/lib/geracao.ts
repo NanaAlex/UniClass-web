@@ -44,15 +44,37 @@ export const rotulosNatureza: Record<NaturezaEvidencia, string> = {
   falha_tecnica: "Falha técnica",
 };
 
-export const temGradeValidada = (e: Execucao) => e.grade !== null && (e.status === "OTIMA_COMPROVADA" || e.status === "VALIDA_NAO_OTIMA");
+/** Grade completa validada: a grade carregada ou, na lista (sem grade), o grade_validada do backend. */
+export const temGradeValidada = (e: Execucao) =>
+  (e.grade !== null || e.gradeValidada === true) && (e.status === "OTIMA_COMPROVADA" || e.status === "VALIDA_NAO_OTIMA");
 
-/** Só a grade ótima comprovada e ainda não publicada pode ser publicada (RN-29, CA-195). */
+/**
+ * Texto mínimo de ciência (aditivo v2.8, seção 9). Igual ao TEXTO_CIENCIA_NAO_OTIMA do backend
+ * (src/motor/publicacao.ts), que confere o texto e o snapshot_hash antes de publicar.
+ */
+export const TEXTO_CIENCIA_NAO_OTIMA =
+  "Esta grade cumpre as restrições acadêmicas obrigatórias, mas a sua otimalidade completa não foi comprovada. " +
+  "Pode existir uma distribuição de preferências melhor. Confirmo que desejo publicar esta versão mesmo assim.";
+
+/** Confirmação enviada em POST /admin/geracoes/:runId/publicar para VALIDA_NAO_OTIMA (RN-81, ET-25). */
+export type ConfirmacaoNaoOtima = { aceito: boolean; texto: string; snapshotHash: string };
+
+/** VALIDA_NAO_OTIMA validada e ainda não publicada: só se publica com ciência expressa (RN-81, CA-248). */
+export const exigeCiencia = (e: Execucao) =>
+  e.status === "VALIDA_NAO_OTIMA" && temGradeValidada(e) && !e.publicadaEm && !e.simulada && e.snapshotHash !== null;
+
+/**
+ * Por que a grade não pode ser publicada (null = pode). OTIMA_COMPROVADA segue o caminho normal;
+ * VALIDA_NAO_OTIMA exige a ciência expressa do administrador, pedida em modal próprio (RN-81).
+ * Simulações do front nunca são publicáveis: não vêm do motor nem da validação do backend.
+ */
 export function motivoParaNaoPublicar(e: Execucao): string | null {
   if (e.publicadaEm) return "Esta grade já foi publicada.";
-  if (e.status === "VALIDA_NAO_OTIMA") {
-    return "A grade é válida, mas não teve o ótimo comprovado. A publicação de grade não ótima depende de autorização institucional ainda não homologada.";
+  if (e.simulada) return "Simulação do front: só uma execução real do motor, validada pelo backend, pode ser publicada.";
+  if (e.status === "VALIDA_NAO_OTIMA" && temGradeValidada(e)) {
+    return e.snapshotHash ? null : "Proposta sem identificação de versão (snapshot); gere novamente antes de publicar.";
   }
-  if (!temGradeValidada(e) || e.status !== "OTIMA_COMPROVADA") return "Só uma grade completa, validada e com ótimo comprovado pode ser publicada.";
+  if (!temGradeValidada(e) || e.status !== "OTIMA_COMPROVADA") return "Só uma grade completa e validada pode ser publicada.";
   return null;
 }
 
@@ -101,7 +123,11 @@ export type JsonExecucao = {
       entidades?: Record<string, unknown>;
     }[];
     publicavel?: boolean;
+    publicavel_com_ciencia?: boolean;
+    snapshot_hash?: string | null;
   };
+  /** Modo de publicação calculado pelo backend (RN-81, ET-25). */
+  publicacao?: { modo: "publicada" | "direta" | "com_ciencia" | "indisponivel"; texto_ciencia?: string; versao_ciencia?: string; snapshot_hash?: string | null };
   iniciada_em: string;
   concluida_em?: string | null;
   publicada_em?: string | null;
@@ -151,6 +177,7 @@ export function mapearExecucao(json: JsonExecucao, extras: Partial<Execucao> = {
       }),
     ),
     publicavel: Boolean(p.publicavel),
+    publicavelComCiencia: Boolean(p.publicavel_com_ciencia ?? (p.status === "VALIDA_NAO_OTIMA" && json.grade)),
   };
   const grade = json.grade;
   return {
@@ -163,6 +190,7 @@ export function mapearExecucao(json: JsonExecucao, extras: Partial<Execucao> = {
     gradeBaseId: json.grade_base_run_id ?? null,
     simulada: false,
     aulasPorBloco: grade?.K ?? 2,
+    snapshotHash: p.snapshot_hash ?? json.publicacao?.snapshot_hash ?? null,
     painel,
     grade: grade
       ? {

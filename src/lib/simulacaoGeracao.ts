@@ -122,6 +122,7 @@ export function simularRegeneracao(e: EntradaSimulacao, id: string, inicio: Date
     gradeBaseId: e.travas.length ? e.travas[e.travas.length - 1].origemExecucaoId : null,
     simulada: true,
     aulasPorBloco: K,
+    snapshotHash: null,
     painel: {
       totalTurmas: porTurma.length,
       turmasComGradeValidada: valida ? porTurma.length : null,
@@ -143,6 +144,7 @@ export function simularRegeneracao(e: EntradaSimulacao, id: string, inicio: Date
       justificativa: justificativaDoStatus(status, PROVAS_NAO_COMPROVADAS, diagnosticos, true),
       diagnosticos,
       publicavel: false,
+      publicavelComCiencia: false,
     },
     grade: valida
       ? { porTurma, porProfessor: projetarPorProfessor(porTurma, e.estruturas, e.respostas.map((r) => r.professorId), K) }
