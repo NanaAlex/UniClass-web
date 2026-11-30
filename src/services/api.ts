@@ -33,7 +33,8 @@ export function apagarToken() {
    back mandou em { error: "..." }
  */
 export class ErroApi extends Error {
-    constructor(public status: number, mensagem: string) {
+    /** dados: corpo da resposta de erro (ex.: { codigo, professores_pendentes } da geração). */
+    constructor(public status: number, mensagem: string, public dados: unknown = null) {
         super(mensagem);
         this.name = "ErroApi";
     }
@@ -67,7 +68,7 @@ export async function chamarApi<T>(
 
     // Status fora da faixa 200–299: transforma em erro com a mensagem do back
     if (!resposta.ok) {
-        throw new ErroApi(resposta.status, dados.error ?? "Erro ao comunicar com o servidor");
+        throw new ErroApi(resposta.status, dados.error ?? "Erro ao comunicar com o servidor", dados);
     }
 
     return dados as T;
