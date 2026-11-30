@@ -1,7 +1,7 @@
-import { rotuloTurma } from "@/lib/horario";
+import { aulasDoBloco, chaveBloco, rotuloTurma } from "@/lib/horario";
 import type {
-  Aula,
-  ChaveHorario,
+  BlocoGrade,
+  ChaveBloco,
   DiaSemana,
   Disciplina,
   EstruturaTurno,
@@ -241,16 +241,32 @@ type SolicitacoesApi = {
   }[];
 };
 
-/** Resposta do back -> RespostaFormulario (mesmas chaves "noite:seg:3" da área do professor). */
-function converterResposta(resposta: RespostaApi, formularioId: string, professorId: string): RespostaFormulario {
+/*
+   Disponibilidade por aula (back) -> blocos selecionados (tela), como em
+   services/professor.ts: o bloco i reúne as aulas ((i−1)·K+1) a i·K do turno
+   (posição = aula contando o turno inteiro). RN-11, RN-16: o bloco só conta
+   como selecionado se TODAS as suas K aulas estiverem disponíveis naquele dia,
+   a mesma regra do snapshot do motor (snapshotMysql). Seleção parcial não vira bloco.
+*/
+function blocosDisponiveis(disponibilidades: RespostaApi["disponibilidades"], K: number): ChaveBloco[] {
+  if (K <= 0) return [];
+  const contagem = new Map<ChaveBloco, number>();
+  for (const item of disponibilidades) {
+    if (!item.disponivel) continue;
+    const chave = chaveBloco(TURNOS[item.turno], DIAS[item.diaSemana], Math.ceil(item.posicao / K));
+    contagem.set(chave, (contagem.get(chave) ?? 0) + 1);
+  }
+  return Array.from(contagem).filter(([, n]) => n === K).map(([chave]) => chave);
+}
+
+/** Resposta do back -> RespostaFormulario (mesmas chaves de bloco "noite:seg:2" da área do professor). */
+function converterResposta(resposta: RespostaApi, formularioId: string, professorId: string, K: number): RespostaFormulario {
   return {
     id: formularioId,
     formularioId,
     professorId,
     enviadaEm: resposta.dataEnvio,
-    disponibilidade: resposta.disponibilidades
-      .filter((item) => item.disponivel)
-      .map((item) => `${TURNOS[item.turno]}:${DIAS[item.diaSemana]}:${item.posicao}` as ChaveHorario),
+    disponibilidade: blocosDisponiveis(resposta.disponibilidades, K),
     interesses: resposta.interesses.map((item) => ({
       disciplinaId: String(item.idMateria),
       nivel: item.nota as NivelInteresse,
@@ -276,12 +292,15 @@ export type RespostaDoProfessor = {
 export async function obterRespostaDoProfessor(professorId: string): Promise<RespostaDoProfessor> {
   const [atual, dados] = await Promise.all([obterFormularioAtual(), obterDadosAcademicos()]);
   const disciplinas = dados.disciplinas;
-  const estruturas = dados.estruturas.filter((e) => e.dias.length > 0 && e.blocos.length > 0);
+  // EstruturaTurno.blocos é a quantidade de blocos ordinais do turno (RN-10)
+  const estruturas = dados.estruturas.filter((e) => e.dias.length > 0 && e.blocos > 0);
   const agora = new Date().toISOString();
+  // K vem dos dados acadêmicos: a lista de formulários do back não o traz (RN-09)
+  const K = dados.aulasPorBloco;
 
   const formulario: Formulario = atual
-    ? { ...atual, estruturas, disciplinaIds: disciplinas.map((d) => d.id) }
-    : { id: "", nome: "", periodoLetivo: "—", status: "rascunho", inicio: agora, fim: agora, estruturas, disciplinaIds: [] };
+    ? { ...atual, estruturas, aulasPorBloco: K, disciplinaIds: disciplinas.map((d) => d.id) }
+    : { id: "", nome: "", periodoLetivo: "—", edicao: 0, status: "rascunho", inicio: agora, fim: agora, aulasPorBloco: K, estruturas, disciplinaIds: [] };
 
   // Convidado ainda não tem conta, então não tem resposta
   if (!atual || !/^[1-9]\d*$/.test(professorId)) return { formulario, resposta: null, disciplinas };
@@ -290,7 +309,7 @@ export async function obterRespostaDoProfessor(professorId: string): Promise<Res
     const resposta = await chamarApi<RespostaApi>(
       `/admin/professores/${professorId}/formularios/${atual.id}/resposta`,
     );
-    return { formulario, resposta: converterResposta(resposta, atual.id, professorId), disciplinas };
+    return { formulario, resposta: converterResposta(resposta, atual.id, professorId, K), disciplinas };
   } catch (erro) {
     // CU-012 A1: 404 = o professor não respondeu este formulário
     if (erro instanceof ErroApi && erro.status === 404) return { formulario, resposta: null, disciplinas };
@@ -308,7 +327,12 @@ const numeroDoPedido = (solicitacao: Solicitacao) => solicitacao.id.slice(solici
 export async function listarSolicitacoesDoProfessor(professorId: string): Promise<Solicitacao[]> {
   if (!/^[1-9]\d*$/.test(professorId)) return []; // convidado
 
-  const { formulario, horario } = await chamarApi<SolicitacoesApi>(`/admin/professores/${professorId}/solicitacoes`);
+  // K situa a aula citada no seu bloco ordinal (⌈posição/K⌉); sem K, o pedido fica sem bloco, nunca com um presumido
+  const [{ formulario, horario }, dados] = await Promise.all([
+    chamarApi<SolicitacoesApi>(`/admin/professores/${professorId}/solicitacoes`),
+    obterDadosAcademicos(),
+  ]);
+  const K = dados.aulasPorBloco;
   const professor = { id: professorId, nome: "" }; // a aba não mostra o nome
 
   return [
@@ -334,10 +358,11 @@ export async function listarSolicitacoesDoProfessor(professorId: string): Promis
         criadaEm: pedido.dataEnvio,
         lidaEm: pedido.dataLeitura ?? undefined,
         resposta: pedido.resposta ?? undefined,
-        aula: pedido.aula
+        aula: pedido.aula && K > 0
           ? {
               dia: DIAS[pedido.aula.dia],
-              posicao: pedido.aula.posicao,
+              turno: TURNOS[pedido.aula.turno],
+              indice: Math.ceil(pedido.aula.posicao / K),
               disciplina: pedido.aula.materia,
               turma: rotuloTurma({
                 id: "",
@@ -395,25 +420,29 @@ type AulaApi = {
   bloqueada: boolean;
 };
 
-/** Mesma conversão de services/professor.ts; a disciplina não tem turno no back, usa o da turma. */
-function converterAula(aula: AulaApi): Aula {
-  const turno = TURNOS[aula.turno];
-  return {
-    id: String(aula.idAula),
-    dia: DIAS[aula.dia],
-    turno,
-    posicao: aula.posicao,
-    disciplina: {
-      id: String(aula.idMateria),
-      nome: aula.materia,
-      semestre: aula.numeroSemestre,
-      aulasPorSemana: aula.aulasPorSemana,
-      quantidadeProfessores: aula.qtdProfessores,
-      turno,
-    },
-    turma: { id: String(aula.idTurma), nome: aula.turma, semestre: aula.numeroSemestre, turno },
-    bloqueada: aula.bloqueada,
-  };
+/*
+   Aulas do back -> blocos da grade (RN-10), a mesma conversão de
+   services/professor.ts: o índice do bloco de uma aula é ⌈posição/K⌉, e
+   aulas do mesmo dia, turno e bloco formam um bloco só.
+*/
+function blocosDasAulas(aulas: AulaApi[], K: number, professorId: string): BlocoGrade[] {
+  const blocos = new Map<string, BlocoGrade>();
+  for (const aula of aulas) {
+    const indice = Math.ceil(aula.posicao / K);
+    const chave = `${aula.dia}|${aula.turno}|${indice}`;
+    if (blocos.has(chave)) continue;
+    blocos.set(chave, {
+      dia: DIAS[aula.dia],
+      turno: TURNOS[aula.turno],
+      indice,
+      aulas: aulasDoBloco(K, indice),
+      turmaId: String(aula.idTurma),
+      disciplinaId: String(aula.idMateria),
+      professorId,
+      travas: [],
+    });
+  }
+  return Array.from(blocos.values());
 }
 
 export type HorarioDoProfessor = { horario: HorarioProfessor; estruturas: EstruturaTurno[] };
@@ -423,7 +452,6 @@ export type HorarioDoProfessor = { horario: HorarioProfessor; estruturas: Estrut
  * sem prévia, o definitivo. A grade usa os dias e blocos da aba Dados.
  */
 export async function obterHorarioDoProfessor(professorId: string): Promise<HorarioDoProfessor> {
-  const vazio: HorarioProfessor = { aulas: [], previa: false, atualizadoEm: null };
   const comAulas = /^[1-9]\d*$/.test(professorId); // convidado não tem aulas
 
   const [horario, dados] = await Promise.all([
@@ -432,21 +460,21 @@ export async function obterHorarioDoProfessor(professorId: string): Promise<Hora
       : Promise.resolve({ previa: [], definitivo: [] }),
     obterDadosAcademicos(),
   ]);
-  const estruturas = dados.estruturas.filter((e) => e.dias.length > 0 && e.blocos.length > 0);
+  const estruturas = dados.estruturas.filter((e) => e.dias.length > 0 && e.blocos > 0);
+  const K = dados.aulasPorBloco;
 
   const semestresComPrevia = new Set(horario.previa.map((aula) => aula.numeroSemestre));
   const aulas = [
     ...horario.previa,
     ...horario.definitivo.filter((aula) => !semestresComPrevia.has(aula.numeroSemestre)),
   ];
-  if (aulas.length === 0) return { horario: vazio, estruturas };
+  if (aulas.length === 0 || K <= 0) return { horario: { posicoes: [], publicadoEm: null, aulasPorBloco: K }, estruturas };
 
   return {
     horario: {
-      aulas: aulas.map(converterAula),
-      previa: horario.previa.length > 0,
-      atualizadoEm: aulas.map((aula) => aula.geradaEm).sort().at(-1) ?? null,
-      geracaoDaAula: Object.fromEntries(aulas.map((aula) => [String(aula.idAula), String(aula.idGeracao)])),
+      posicoes: blocosDasAulas(aulas, K, professorId),
+      publicadoEm: aulas.map((aula) => aula.geradaEm).sort().at(-1) ?? null,
+      aulasPorBloco: K,
     },
     estruturas,
   };
