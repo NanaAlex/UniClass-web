@@ -70,6 +70,9 @@ type SolicitacaoHorarioApi = {
   motivo: string;
   status: string;
   dataEnvio: string;
+  /** RF 9.5: quando o admin leu (null = ainda não lido) e a resposta opcional dele. */
+  dataLeitura: string | null;
+  resposta: string | null;
 };
 
 type FormularioAtualApi = {
@@ -127,6 +130,8 @@ export type MeuHorario = {
   disciplinas: Disciplina[];
   turmas: Turma[];
   blocoDaAula: Map<string, { turno: Turno; indice: number }>;
+  /** Bloco da grade → aula e geração de origem: o pedido de alteração (RF 3.4) cita a aula e a geração. */
+  aulaDoBloco: Map<ChaveBloco, { idAula: string; idGeracao: string }>;
 };
 
 /* 
@@ -208,8 +213,12 @@ export async function obterMeuHorario(professorId: string): Promise<MeuHorario> 
   const disciplinas = new Map<string, Disciplina>();
   const turmas = new Map<string, Turma>();
   const blocoDaAula = new Map<string, { turno: Turno; indice: number }>();
+  const aulaDoBloco = new Map<ChaveBloco, { idAula: string; idGeracao: string }>();
   for (const aula of aulas) {
     const turno = TURNOS[aula.turno];
+    // A primeira aula do bloco representa o bloco no pedido de alteração
+    const chave = chaveBloco(turno, DIAS[aula.dia], Math.ceil(aula.posicao / K));
+    if (!aulaDoBloco.has(chave)) aulaDoBloco.set(chave, { idAula: String(aula.idAula), idGeracao: String(aula.idGeracao) });
     disciplinas.set(String(aula.idMateria), {
       id: String(aula.idMateria),
       nome: aula.materia,
@@ -235,6 +244,7 @@ export async function obterMeuHorario(professorId: string): Promise<MeuHorario> 
     disciplinas: Array.from(disciplinas.values()),
     turmas: Array.from(turmas.values()),
     blocoDaAula,
+    aulaDoBloco,
   };
 }
 
@@ -262,6 +272,9 @@ export async function listarMinhasSolicitacoesHorario(
       professor: { id: professorId, nome: "" },
       descricao: solicitacao.motivo,
       criadaEm: solicitacao.dataEnvio,
+      // RF 9.5 (dev): leitura e resposta do administrador
+      lidaEm: solicitacao.dataLeitura ?? undefined,
+      resposta: solicitacao.resposta ?? undefined,
       aula:
         solicitacao.aula && bloco
           ? {
